@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="sk">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Surebet kalkulačka</title>
+  <style>
+    :root{--bg:#0f1724;--card:#0b1220;--accent:#06b6d4;--muted:#94a3b8;color-scheme:dark}
+    body{font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,Arial;background:linear-gradient(180deg,#071022 0%,#07172a 100%);margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:32px;color:#e6eef6}
+    .card{background:rgba(255,255,255,0.03);padding:20px;border-radius:12px;box-shadow:0 6px 24px rgba(2,6,23,0.6);width:800px;max-width:100%}
+    h1{margin:0 0 8px;font-size:20px}
+    .row{display:flex;gap:12px;margin-top:12px}
+    .col{flex:1}
+    label{display:block;font-size:12px;color:var(--muted);margin-bottom:6px}
+    input[type="number"], select{width:100%;padding:8px;border-radius:8px;border:1px solid rgba(255,255,255,0.06);background:transparent;color:inherit}
+    button{background:linear-gradient(90deg,var(--accent),#60a5fa);border:none;color:#012; padding:10px 14px;border-radius:10px;cursor:pointer;font-weight:600}
+    .result{margin-top:16px;background:rgba(255,255,255,0.02);padding:12px;border-radius:8px}
+    .green{color:#a7f3d0}
+    .red{color:#fecaca}
+    table{width:100%;border-collapse:collapse;margin-top:10px}
+    th,td{padding:8px;text-align:left;border-bottom:1px dashed rgba(255,255,255,0.03)}
+    .small{font-size:13px;color:var(--muted)}
+    .footer{margin-top:12px;font-size:12px;color:var(--muted)}
+    @media(max-width:720px){.row{flex-direction:column}}
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Surebet kalkulačka</h1>
+    <div class="small">Podporované: 2-výsledkové a 3-výsledkové trhy. Možnosť nastaviť zaokrúhlenie a manuálne upraviť stávky.</div>
+
+    <div class="row">
+      <div class="col">
+        <label for="market">Typ trhu</label>
+        <select id="market">
+          <option value="2">2 výsledky</option>
+          <option value="3">3 výsledky</option>
+        </select>
+      </div>
+      <div class="col">
+        <label for="stake">Celková stávka</label>
+        <input id="stake" type="number" min="0" step="0.01" value="100">
+      </div>
+      <div class="col">
+        <label for="currency">Mena</label>
+        <select id="currency">
+          <option>EUR</option>
+          <option>USD</option>
+          <option>CZK</option>
+        </select>
+      </div>
+      <div class="col">
+        <label for="rounding">Zaokrúhlenie stávok na</label>
+        <input id="rounding" type="number" min="0" step="0.01" value="0.01">
+      </div>
+    </div>
+
+    <div id="oddsArea" class="row"></div>
+
+    <div class="row" style="margin-top:12px;align-items:center">
+      <div>
+        <button id="calc">Vypočítať</button>
+      </div>
+    </div>
+
+    <div id="out" class="result" style="display:none">
+      <div id="summary"></div>
+      <table id="table"></table>
+      <div class="footer">Môžeš manuálne upraviť stávky a kalkulačka automaticky prepočíta zisk.</div>
+    </div>
+  </div>
+
+  <script>
+    function qs(id){return document.getElementById(id)}
+    function fmt(n,prec){return Number(n).toFixed(prec)}
+
+    const marketEl = qs('market')
+    const oddsArea = qs('oddsArea')
+    const calcBtn = qs('calc')
+    const out = qs('out')
+    const table = qs('table')
+    const summary = qs('summary')
+
+    function renderOddsInputs(){
+      const n = Number(marketEl.value)
+      oddsArea.innerHTML = ''
+      for(let i=0;i<n;i++){
+        const col = document.createElement('div')
+        col.className = 'col'
+        const label = document.createElement('label')
+        label.textContent = n===2? (i===0? 'Kurz - Výsledok A':'Kurz - Výsledok B') : (i===0? 'Kurz - 1': i===1? 'Kurz - X' : 'Kurz - 2')
+        const input = document.createElement('input')
+        input.type = 'number'
+        input.step = '0.01'
+        input.min = '1.01'
+        input.value = n===2? (i===0? '2.10':'1.95') : (i===0? '2.50': i===1? '3.40':'2.80')
+        input.id = 'odd_'+i
+        col.appendChild(label)
+        col.appendChild(input)
+        oddsArea.appendChild(col)
+      }
+    }
+
+    function calculate(){
+      const n = Number(marketEl.value)
+      const stake = parseFloat(qs('stake').value) || 0
+      const currency = qs('currency').value
+      const rounding = parseFloat(qs('rounding').value) || 0.01
+
+      const odds = []
+      for(let i=0;i<n;i++){
+        const v = parseFloat(qs('odd_'+i).value)
+        odds.push(v)
+      }
+
+      if(stake <= 0){ alert('Zadaj platnú celkovú stávku.'); return }
+      if(odds.some(o=>o<=1)){ alert('Kurzy musia byť väčšie ako 1.00'); return }
+
+      const inv = odds.map(o=>1/o)
+      const sumInv = inv.reduce((a,b)=>a+b,0)
+      const payout = stake / sumInv
+      let stakes = inv.map(i=> Math.round(((stake * i) / sumInv) / rounding) * rounding)
+      const profits = stakes.map((s,idx)=> (s * odds[idx]) - stake)
+
+      out.style.display = 'block'
+      summary.innerHTML = `Suma inverzov: <strong>${fmt(sumInv,6)}</strong>. Potenciálny zisk (pri výhre daného výsledku): zobrazený v tabuľke.`
+
+      let html = '<thead><tr><th>Výsledok</th><th>Kurz</th><th>Stávka</th><th>Zisk</th></tr></thead><tbody>'
+      for(let i=0;i<n;i++){
+        const label = n===2? (i===0? 'A':'B') : (i===0?'1':i===1?'X':'2')
+        html += `<tr>
+          <td>${label}</td>
+          <td>${fmt(odds[i],2)}</td>
+          <td><input type="number" step="0.01" value="${fmt(stakes[i],2)}" data-idx="${i}" class="stakeInput"></td>
+          <td id="ret_${i}" class="${profits[i]>=0?'green':'red'}">${fmt(profits[i],2)} ${currency}</td>
+        </tr>`
+      }
+      html += '</tbody>'
+      table.innerHTML = html
+
+      document.querySelectorAll('.stakeInput').forEach(inp=>{
+        inp.addEventListener('input',()=>{
+          const idx = parseInt(inp.dataset.idx)
+          stakes[idx] = parseFloat(inp.value) || 0
+          const newProfits = stakes.map((s,j)=> (s * odds[j]) - stake)
+          for(let k=0;k<n;k++){
+            const cell = qs('ret_'+k)
+            cell.innerText = fmt(newProfits[k],2) + ' ' + currency
+            cell.className = newProfits[k]>=0 ? 'green' : 'red'
+          }
+        })
+      })
+    }
+
+    marketEl.addEventListener('change',()=>{ renderOddsInputs(); out.style.display='none' })
+    calcBtn.addEventListener('click', calculate)
+    renderOddsInputs()
+  </script>
+</body>
+</html>
